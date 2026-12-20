@@ -85,7 +85,8 @@ SIDEBAR_CSS = """
 </style>
 """
 
-# Suhbat ichida smaylik/ovoz tugmalari yozish oynasi ustida, o'ng tomonda turadi
+# Suhbat ichida smaylik/ovoz tugmalari yozish oynasi ustida, o'ng tomonda turadi.
+# Chat avatarlari (qizil yuz va robot) yashiriladi.
 TOOLS_CSS = """
 <style>
 .st-key-tools_fixed {
@@ -94,6 +95,9 @@ TOOLS_CSS = """
     right: 2rem;
     width: 130px;
     z-index: 999;
+}
+[data-testid^="stChatMessageAvatar"] {
+    display: none !important;
 }
 </style>
 """
