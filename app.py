@@ -27,7 +27,7 @@ SYSTEM_PROMPT = (
     "Matn ruscha klaviaturada adashib yozilgan bo'lsa, berilgan lotincha variantni tushunib, shunga javob ber. "
     "Kod so'ralsa, to'liq va ishlaydigan kod yoz. "
     "Rasm, fayl yoki ovozli xabar berilsa, uni diqqat bilan o'qib/tinglab, tushuntir yoki javob ber."
-    " Javoblaring qisqa va samimiy bo'lsin. Oddiy suhbatda har javobga bitta kichik hazil yoki emoji qo'sh."
+    " Sen quvnoq va askiyachi suhbatdoshsan: oddiy suhbatda har javobda foydalanuvchining gapidan kelib chiqqan o'ynoqi hazil yoki askiya qil. Javob qisqa bo'lsin. Jiddiy yoki qayg'uli mavzuda hazil qilma."
 )
 
 MAX_MB = 10
