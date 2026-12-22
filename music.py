@@ -178,7 +178,8 @@ def render_wav(song):
                 add(cache[kind], (bar * 4 + b) * spb)
 
     peak = float(np.max(np.abs(mix))) or 1.0
-    mix = mix / peak * 0.9
+        mix = np.tanh(mix / peak * 3.0)  # balandroq va zichroq ovoz
+    mix = mix / np.max(np.abs(mix)) * 0.98
     fade = int(0.5 * SR)
     mix[-fade:] *= np.linspace(1, 0, fade)
     pcm = (mix * 32767).astype(np.int16)
