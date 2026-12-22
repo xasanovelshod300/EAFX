@@ -1,6 +1,7 @@
 import io
 import json
 import re
+import time
 import wave
 
 import numpy as np
@@ -200,20 +201,23 @@ def compose(client, prompt, style, bars, want_lyrics):
         f"Qo'shiq matni: {'kerak' if want_lyrics else 'kerak emas, lyrics ni bo`sh qoldir'}"
     )
     last_err = None
-    for model in MUSIC_MODELS:
-        try:
-            resp = client.models.generate_content(
-                model=model,
-                contents=user,
-                config=types.GenerateContentConfig(
-                    system_instruction=system,
-                    response_mime_type="application/json",
-                    temperature=1.0,
-                ),
-            )
-            return sanitize(_clean_json(resp.text), bars)
-        except Exception as e:  # keyingi modelni sinab ko'ramiz
-            last_err = e
+    for attempt in range(3):  # 3 marta urinadi
+        for model in MUSIC_MODELS:
+            try:
+                resp = client.models.generate_content(
+                    model=model,
+                    contents=user,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system,
+                        response_mime_type="application/json",
+                        temperature=1.0,
+                    ),
+                )
+                return sanitize(_clean_json(resp.text), bars)
+            except Exception as e:  # keyingi modelni sinab ko'ramiz
+                last_err = e
+        if attempt < 2:
+            time.sleep(5 * (attempt + 1))  # 5, keyin 10 soniya kutadi
     raise last_err
 
 
@@ -317,7 +321,11 @@ def make_song_message(client, prompt):
         song = compose(client, prompt, _pick_style(low), bars, want_lyrics)
         audio, secs = render_wav(song)
     except Exception as e:
-        return {"role": "assistant", "content": f"Musiqa yaratib bo'lmadi: {e}"}
+        if "503" in str(e):
+            text = "Hozir model juda band. Bir-ikki daqiqadan keyin qayta yozib ko'ring."
+        else:
+            text = f"Musiqa yaratib bo'lmadi: {e}"
+        return {"role": "assistant", "content": text}
     return {
         "role": "assistant",
         "content": f"🎵 **{song['title']}** — taxminan {int(secs)} soniya",
