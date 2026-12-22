@@ -24,11 +24,12 @@ MODEL = "gemini-3.5-flash-lite"
 SYSTEM_PROMPT = (
     "Sening isming EAFX. Sen do'stona va aniq yordamchi AI'san. "
     "Asosiy tiling o'zbek tili. Foydalanuvchi boshqa tilda to'liq gap yozsa yoki shu tilni so'rasa, o'sha tilda javob ber. "
-    "Matn ruscha klaviaturada adashib yozilgan bo'lsa (masalan 'ыфдщь' = 'salom'), uni lotinchaga o'girib tushun. "
+    "Matn ruscha klaviaturada adashib yozilgan bo'lsa, berilgan lotincha variantni tushunib, shunga javob ber. "
     "Kod so'ralsa, to'liq va ishlaydigan kod yoz. "
     "Rasm, fayl yoki ovozli xabar berilsa, uni diqqat bilan o'qib/tinglab, tushuntir yoki javob ber."
-    " Javoblaring qisqa, samimiy va biroz hazilkash bo'lsin."
+    " Javoblaring qisqa va samimiy bo'lsin. Oddiy suhbatda har javobga bitta kichik hazil yoki emoji qo'sh."
 )
+
 MAX_MB = 10
 RECENT_COUNT = 8
 TEXT_EXT = (".txt", ".py", ".md", ".csv", ".json", ".html", ".css", ".js")
@@ -444,6 +445,17 @@ def message_actions(chat, i, key):
         copy_button(msg["content"])
 
 
+def layout_hint(text):
+    """Ruscha klaviaturada yozilgan matnning lotincha variantini modelga qo'shib beradi."""
+    ru = "йцукенгшщзхъфывапролджэячсмитьбю"
+    en = "qwertyuiop[]asdfghjkl;'zxcvbnm,."
+    low = (text or "").lower()
+    if not any(ch in ru for ch in low):
+        return text
+    latin = low.translate(str.maketrans(ru, en))
+    return f"{text}\n[Klaviatura bo'yicha lotincha varianti: {latin}. Asl matn ma'noli ruscha bo'lsa, bu variantni e'tiborsiz qoldir.]"
+
+
 def build_contents():
     contents = []
     for m in current()["messages"]:
@@ -452,6 +464,8 @@ def build_contents():
         text = m["content"]
         if not text and any(is_audio(f) for f in files):
             text = VOICE_PROMPT
+        if m["role"] == "user":
+            text = layout_hint(text)
         parts.append(types.Part(text=text or "."))
         contents.append(
             types.Content(role="user" if m["role"] == "user" else "model", parts=parts)
