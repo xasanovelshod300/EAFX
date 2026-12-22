@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import wave
 
 import numpy as np
@@ -278,20 +279,65 @@ def music_page(client, logo_b64):
         st.caption("Musiqalar faqat shu sessiyada turadi. Yo'qotmaslik uchun yuklab oling.")
 
 
-MUSIC_WORDS = ("musiqa", "melodiya", "kuy", "ohang", "qo'shiq", "qoshiq", "music", "song", "metal")
+def _norm(text):
+    return (text or "").lower().replace("’", "'").replace("ʻ", "'").replace("‘", "'").replace("`", "'")
 
 
-def music_hint(messages):
-    """Chatda musiqa so'ralsa, musiqa bo'limiga o'tish tugmasini ko'rsatadi."""
-    if not messages or messages[-1]["role"] != "assistant":
+def is_music_request(text):
+    """'musiqa yarat', 'kuy yozib ber' kabi so'rovlarni aniqlaydi."""
+    low = _norm(text)
+    thing = re.search(r"\b(musiqa\w*|melodiya\w*|kuy(i|ni)?\b|ohang\w*|qo'?shi(q|g')\w*|music|song)", low)
+    action = re.search(r"\b(yarat|yasa|yoz|chal|tuz|bastala|create|make|generate)\w*", low)
+    # "qo'shiq matni yoz" - faqat matn so'ralgan, oddiy chat javob bersin
+    only_text = "matn" in low and not re.search(r"musiqa|melodiya|\bkuy", low)
+    return bool(thing and action and not only_text)
+
+
+def _pick_style(low):
+    keys = {
+        "Rok / Metal": ("rok", "rock", "metal", "gitara"),
+        "Lo-fi": ("lo-fi", "lofi"),
+        "Elektron": ("elektron", "raqs", "techno"),
+        "Dramatik": ("dramatik", "kino", "epik"),
+        "Sirli": ("sirli", "qorong'u", "qo'rqinchli"),
+        "Quvnoq": ("quvnoq", "shodon", "bayram"),
+    }
+    for style, words in keys.items():
+        if any(re.search(rf"\b{re.escape(w)}", low) for w in words):
+            return style
+    return "Xotirjam"
+
+
+def make_song_message(client, prompt):
+    """Musiqa yaratib, chat tarixiga qo'shiladigan xabarni qaytaradi."""
+    low = _norm(prompt)
+    bars = 8 if "qisqa" in low else 24 if "uzun" in low else 16
+    want_lyrics = bool(re.search(r"matn|qo'?shi(q|g')", low))
+    try:
+        song = compose(client, prompt, _pick_style(low), bars, want_lyrics)
+        audio, secs = render_wav(song)
+    except Exception as e:
+        return {"role": "assistant", "content": f"Musiqa yaratib bo'lmadi: {e}"}
+    return {
+        "role": "assistant",
+        "content": f"🎵 **{song['title']}** — taxminan {int(secs)} soniya",
+        "audio": audio,
+        "lyrics": song["lyrics"],
+    }
+
+
+def show_song(message, key):
+    """Xabarda musiqa bo'lsa, pleyer va yuklab olish tugmasini chiqaradi."""
+    if not message.get("audio"):
         return
-    users = [m["content"] for m in messages if m["role"] == "user" and m["content"]]
-    if not users:
-        return
-    last = users[-1]
-    low = last.lower().replace("’", "'").replace("ʻ", "'").replace("‘", "'")
-    if any(w in low for w in MUSIC_WORDS):
-        if st.button("🎵  Shu tavsif bilan musiqa yaratish", key=f"music_hint_{len(messages)}"):
-            st.session_state.music_prompt = last
-            st.session_state.view = "music"
-            st.rerun()
+    st.audio(message["audio"], format="audio/wav")
+    st.download_button(
+        "⬇️ Yuklab olish (WAV)",
+        data=message["audio"],
+        file_name=f"eafx_musiqa_{key}.wav",
+        mime="audio/wav",
+        key=f"dl_chat_{key}",
+    )
+    if message.get("lyrics"):
+        with st.expander("Qo'shiq matni"):
+            st.text(message["lyrics"])
