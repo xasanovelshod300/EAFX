@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import time
 import uuid
 
 import streamlit as st
@@ -184,7 +185,7 @@ def export_json():
             {
                 "title": c["title"],
                 "messages": [
-                    {"role": m["role"], "content": m["content"] or "🎤 (ovozli xabar)"}
+                    {"role": m["role"], "content": m["content"] or "🎤 (ovozli xabar)", "ts": m.get("ts")}
                     for m in c["messages"]
                 ],
             }
@@ -199,7 +200,7 @@ def import_json(raw):
     data = json.loads(raw)
     for c in data.get("chats", []):
         msgs = [
-            {"role": m["role"], "content": m["content"], "files": []}
+            {"role": m["role"], "content": m["content"], "files": [], "ts": m.get("ts")}
             for m in c.get("messages", [])
             if m.get("role") in ("user", "assistant") and m.get("content")
         ]
@@ -369,6 +370,80 @@ def show_message(msg, key):
         show_song(msg, key)
 
 
+def time_ago(ts):
+    if not ts:
+        return ""
+    sec = int(time.time() - ts)
+    if sec < 60:
+        return "hozirgina"
+    if sec < 3600:
+        return f"{sec // 60} daqiqa oldin"
+    if sec < 86400:
+        return f"{sec // 3600} soat oldin"
+    return f"{sec // 86400} kun oldin"
+
+
+def copy_button(text):
+    safe = json.dumps(text).replace("</", "<\\/")
+    components.html(
+        f"""
+        <button id="b" title="Nusxalash" style="border:none;background:transparent;cursor:pointer;font-size:16px;">📋</button>
+        <script>
+        const b = document.getElementById('b');
+        b.onclick = function () {{
+          const t = {safe};
+          function old() {{
+            const a = document.createElement('textarea');
+            a.value = t; document.body.appendChild(a); a.select();
+            document.execCommand('copy'); a.remove();
+          }}
+          if (navigator.clipboard) {{ navigator.clipboard.writeText(t).catch(old); }} else {{ old(); }}
+          b.textContent = '✅';
+          setTimeout(function () {{ b.textContent = '📋'; }}, 1500);
+        }};
+        </script>
+        """,
+        height=40,
+    )
+
+
+def resend(chat, i, text=None):
+    """i-xabardan keyingilarni o'chirib, javobni qaytadan oladi."""
+    msg = chat["messages"][i]
+    if text is not None:
+        msg["content"] = text
+        if i == 0:
+            chat["title"] = text[:32]
+    msg["ts"] = time.time()
+    del chat["messages"][i + 1 :]
+    st.session_state.editing = None
+    st.session_state.awaiting = st.session_state.current
+    st.rerun()
+
+
+def message_actions(chat, i, key):
+    msg = chat["messages"][i]
+    if st.session_state.get("editing") == key:
+        new_text = st.text_area("Xabarni tahrirlash", value=msg["content"], key=f"edit_text_{key}")
+        c1, c2 = st.columns(2)
+        if c1.button("Yuborish", key=f"save_{key}", type="primary", use_container_width=True):
+            if new_text.strip():
+                resend(chat, i, new_text.strip())
+        if c2.button("Bekor qilish", key=f"cancel_{key}", use_container_width=True):
+            st.session_state.editing = None
+            st.rerun()
+        return
+    c0, c1, c2, c3 = st.columns([7, 1, 1, 1])
+    c0.caption(time_ago(msg.get("ts")))
+    if c1.button("🔄", key=f"retry_{key}", help="Qayta yuborish", type="tertiary"):
+        resend(chat, i)
+    if c2.button("✏️", key=f"editbtn_{key}", help="Tahrirlash", type="tertiary"):
+        st.session_state.editing = key
+        st.rerun()
+    with c3:
+        copy_button(msg["content"])
+
+
 def build_contents():
     contents = []
     for m in current()["messages"]:
@@ -400,7 +475,7 @@ def submit(text, files):
             chat["title"] = text[:32]
         else:
             chat["title"] = "🎤 Ovozli xabar"
-    chat["messages"].append({"role": "user", "content": text, "files": files})
+    chat["messages"].append({"role": "user", "content": text, "files": files, "ts": time.time()})
     st.session_state.awaiting = st.session_state.current
     st.rerun()
 
@@ -473,6 +548,8 @@ else:
     )
     for i, msg in enumerate(chat["messages"]):
         show_message(msg, f"{st.session_state.current}_{i}")
+        if msg["role"] == "user":
+            message_actions(chat, i, f"{st.session_state.current}_{i}")
     read_input("chat_input")
     tools_row("tools_fixed")
     save_to_browser()
