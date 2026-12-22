@@ -17,6 +17,7 @@ STYLES = {
     "Lo-fi": "lo-fi, sokin, orqa fon uchun, yengil baraban",
     "Elektron": "elektron, raqs ritmi, sintezator va kuchli bas",
     "Sirli": "sirli, qorong'u, sekin rivojlanadigan",
+    "Rok / Metal": "tez, kuchli, buzilgan elektr gitara (guitar) riflari, bas, qo'sh pedalli baraban",
 }
 LENGTHS = {"Qisqa (8 takt)": 8, "O'rta (16 takt)": 16, "Uzun (24 takt)": 24}
 
@@ -38,7 +39,7 @@ Qoidalar:
 - notes elementi: [midi_raqami, boshlanish_beat, davomiylik_beat, kuch(0..1)].
 - Musiqa 4/4 o'lchovda, jami __TOTAL__ beat (har takt 4 beat). boshlanish_beat 0 dan __TOTAL__ gacha.
 - midi_raqami 36 dan 96 gacha. Bitta tonallikda qol (masalan C major yoki A minor).
-- instrument faqat shulardan biri: piano, synth, bell, bass, pad.
+- instrument faqat shulardan biri: piano, synth, bell, bass, pad, guitar (buzilgan elektr gitara, rok va metal uchun).
 - Kamida 3 ta trek: melodiya (piano, synth yoki bell), akkordlar (pad), bas (bass). Melodiya takrorlanadigan motivga ega bo'lsin, rivojlansin va oxirida yakunlansin.
 - Har trekda ko'pi bilan 120 nota.
 - drums: bitta takt ichidagi beat joylari (0 dan 3.99 gacha), barcha taktlarda takrorlanadi. Barabansiz uslub bo'lsa, drums ni {} qilib qoldir.
@@ -51,6 +52,9 @@ INSTR = {
     "bell": dict(h=[1.0, 0.0, 0.0, 0.6, 0.0, 0.0, 0.0, 0.3], a=0.002, k=2.8, r=0.4, g=0.8),
     "bass": dict(h=[1.0, 0.4, 0.15], a=0.005, k=1.2, r=0.1, g=1.1),
     "pad": dict(h=[1.0, 0.3, 0.2], a=0.25, k=0.1, r=0.5, g=0.5),
+    "guitar": dict(
+        h=[1.0, 0.5, 0.33, 0.25, 0.2, 0.16, 0.14, 0.12], a=0.004, k=0.8, r=0.1, g=0.7, d=4.0
+    ),
 }
 
 
@@ -125,6 +129,8 @@ def _note(freq, dur, ins, vel):
     rel = np.ones(n)
     late = t > dur
     rel[late] = np.clip(1 - (t[late] - dur) / p["r"], 0, 1)
+    if p.get("d"):
+        sig = np.tanh(sig * p["d"])
     return sig * env * rel * vel * p["g"] * 0.25
 
 
@@ -231,6 +237,7 @@ def music_page(client, logo_b64):
         "Qanday musiqa kerak?",
         placeholder="Masalan: yomg'irli kechada xotirjam pianino melodiyasi",
         height=100,
+        key="music_prompt",
     )
     c1, c2, c3 = st.columns(3)
     style = c1.selectbox("Uslub", list(STYLES.keys()))
@@ -269,3 +276,22 @@ def music_page(client, logo_b64):
 
     if st.session_state.songs:
         st.caption("Musiqalar faqat shu sessiyada turadi. Yo'qotmaslik uchun yuklab oling.")
+
+
+MUSIC_WORDS = ("musiqa", "melodiya", "kuy", "ohang", "qo'shiq", "qoshiq", "music", "song", "metal")
+
+
+def music_hint(messages):
+    """Chatda musiqa so'ralsa, musiqa bo'limiga o'tish tugmasini ko'rsatadi."""
+    if not messages or messages[-1]["role"] != "assistant":
+        return
+    users = [m["content"] for m in messages if m["role"] == "user" and m["content"]]
+    if not users:
+        return
+    last = users[-1]
+    low = last.lower().replace("’", "'").replace("ʻ", "'").replace("‘", "'")
+    if any(w in low for w in MUSIC_WORDS):
+        if st.button("🎵  Shu tavsif bilan musiqa yaratish", key=f"music_hint_{len(messages)}"):
+            st.session_state.music_prompt = last
+            st.session_state.view = "music"
+            st.rerun()
