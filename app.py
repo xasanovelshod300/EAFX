@@ -8,6 +8,8 @@ import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
 
+from music import is_music_request, make_song_message, show_song
+
 try:
     from streamlit_js_eval import streamlit_js_eval
 
@@ -352,7 +354,7 @@ def is_audio(f):
     return bool(f["mime"]) and f["mime"].startswith("audio/")
 
 
-def show_message(msg):
+def show_message(msg, key):
     with st.chat_message(msg["role"]):
         for f in msg.get("files", []):
             if f["mime"] and f["mime"].startswith("image/"):
@@ -363,6 +365,7 @@ def show_message(msg):
                 st.caption(f"📎 {f['name']}")
         if msg["content"]:
             st.markdown(msg["content"])
+        show_song(msg, key)
 
 
 def build_contents():
@@ -467,13 +470,22 @@ else:
         """,
         unsafe_allow_html=True,
     )
-    for msg in chat["messages"]:
-        show_message(msg)
+    for i, msg in enumerate(chat["messages"]):
+        show_message(msg, f"{st.session_state.current}_{i}")
     read_input("chat_input")
     tools_row("tools_fixed")
     save_to_browser()
 
     if st.session_state.awaiting == st.session_state.current and chat["messages"][-1]["role"] == "user":
+        last = chat["messages"][-1]
+
+        # Musiqa so'ralsa (fayl biriktirilmagan bo'lsa), chatning o'zida yaratiladi
+        if not last.get("files") and is_music_request(last["content"]):
+            with st.chat_message("assistant"), st.spinner("EAFX musiqa yaratmoqda..."):
+                reply = make_song_message(client, last["content"])
+            chat["messages"].append(reply)
+            st.session_state.awaiting = None
+            st.rerun()
 
         def stream_answer():
             for chunk in client.models.generate_content_stream(
