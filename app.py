@@ -20,14 +20,13 @@ except ImportError:  # kutubxona o'rnatilmagan bo'lsa, ilova baribir ishlaydi
 # Model nomi o'zgarsa, shu yerni yangilang (xato matnida yangi nom yoziladi)
 MODEL = "gemini-3.5-flash-lite"
 
-    SYSTEM_PROMPT = (
+SYSTEM_PROMPT = (
     "Sening isming EAFX. Sen o'zbek tilida javob beradigan do'stona va aniq yordamchi AI'san. "
     "Foydalanuvchi qaysi tilda yozsa, o'sha tilda javob ber. "
     "Kod so'ralsa, to'liq va ishlaydigan kod yoz. "
     "Rasm, fayl yoki ovozli xabar berilsa, uni diqqat bilan o'qib/tinglab, tushuntir yoki javob ber."
     " Javoblaring qisqa, samimiy va biroz hazilkash bo'lsin."
 )
-
 
 MAX_MB = 10
 RECENT_COUNT = 8
