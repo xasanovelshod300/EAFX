@@ -9,7 +9,7 @@ import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
 
-from music import is_music_request, make_song_message, show_song
+from rasm import is_music_request, make_song_message, show_song
 
 try:
     from streamlit_js_eval import streamlit_js_eval
