@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import uuid
 
@@ -6,6 +7,13 @@ import streamlit as st
 import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
+
+try:
+    from streamlit_js_eval import streamlit_js_eval
+
+    HAS_LS = True
+except ImportError:  # kutubxona o'rnatilmagan bo'lsa, ilova baribir ishlaydi
+    HAS_LS = False
 
 # Model nomi o'zgarsa, shu yerni yangilang (xato matnida yangi nom yoziladi)
 MODEL = "gemini-3.5-flash-lite"
@@ -197,6 +205,46 @@ def import_json(raw):
             st.session_state.chats[cid] = {"title": c.get("title", "Chat")[:32], "messages": msgs}
 
 
+# ---------- Brauzerda saqlash (localStorage) ----------
+STORAGE_KEY = "eafx_chats_v1"
+
+
+def load_from_browser():
+    """Brauzerda saqlangan chatlarni bir marta o'qib, ro'yxatga qo'shadi."""
+    if not HAS_LS or st.session_state.get("ls_loaded"):
+        return
+    raw = streamlit_js_eval(
+        js_expressions=f"localStorage.getItem('{STORAGE_KEY}') || ''",
+        key="ls_get",
+    )
+    if raw is None or raw == 0:
+        return  # brauzer hali javob bermadi
+    st.session_state.ls_loaded = True
+    if raw:
+        try:
+            import_json(raw)
+        except Exception:
+            pass
+
+
+def save_to_browser():
+    """Chatlar o'zgargan bo'lsa, brauzerga yozib qo'yadi."""
+    if not HAS_LS or not st.session_state.get("ls_loaded"):
+        return
+    data = export_json()
+    h = hashlib.md5(data.encode("utf-8")).hexdigest()
+    if h != st.session_state.get("last_saved"):
+        streamlit_js_eval(
+            js_expressions=f"localStorage.setItem('{STORAGE_KEY}', {json.dumps(data)})",
+            want_output=False,
+            key=f"ls_set_{h}",
+        )
+        st.session_state.last_saved = h
+
+
+load_from_browser()
+
+
 # ---------- Yon panel (Claude uslubida) ----------
 with st.sidebar:
     st.markdown(SIDEBAR_CSS, unsafe_allow_html=True)
@@ -282,8 +330,13 @@ with st.sidebar:
             except Exception:
                 st.error("Fayl noto'g'ri formatda.")
         st.caption(
-            "Chatlar brauzer ochiq turganda saqlanadi. Yopishdan oldin «Chatlarni saqlash» ni bosing. "
-            "Rasm, fayl va ovozli xabarlar saqlanmaydi, faqat matn."
+            "Chatlar shu brauzeringizda saqlanadi (boshqa qurilmada ko'rinmaydi). "
+            "Rasm, fayl va ovozli xabarlar saqlanmaydi, faqat matn. "
+            "Zaxira uchun «Chatlarni saqlash» dan foydalaning."
+        )
+        st.caption(
+            f"Holat: kutubxona={HAS_LS} | o'qildi={st.session_state.get('ls_loaded', False)} "
+            f"| yozildi={bool(st.session_state.get('last_saved'))}"
         )
 
 
@@ -418,6 +471,7 @@ else:
         show_message(msg)
     read_input("chat_input")
     tools_row("tools_fixed")
+    save_to_browser()
 
     if st.session_state.awaiting == st.session_state.current and chat["messages"][-1]["role"] == "user":
 
@@ -439,3 +493,5 @@ else:
 
         chat["messages"].append({"role": "assistant", "content": answer})
         st.session_state.awaiting = None
+
+save_to_browser()
