@@ -9,7 +9,26 @@ import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
 
-from rasm import is_music_request, make_song_message, show_song
+try:
+    from rasm import is_music_request, make_song_message, show_song
+except Exception:  # rasm.py yoki music.py xato bo'lsa, ilova baribir ochiladi
+
+    def is_music_request(text):
+        return False
+
+    def make_song_message(client, text):
+        return {"role": "assistant", "content": "Musiqa/rasm moduli yuklanmadi."}
+
+    def show_song(msg, key):
+        return None
+
+
+try:
+    import cloud
+
+    HAS_CLOUD = cloud.enabled()
+except Exception:  # cloud.py yo'q yoki kalitlar yo'q bo'lsa, mehmon rejimida ishlaydi
+    HAS_CLOUD = False
 
 try:
     from streamlit_js_eval import streamlit_js_eval
@@ -160,6 +179,27 @@ E.forEach(function (e) {
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
 
 
+# ---------- Google bilan kirish ----------
+def _auth_ready():
+    try:
+        return HAS_CLOUD and "auth" in st.secrets
+    except Exception:
+        return False
+
+
+AUTH_READY = _auth_ready()
+LOGGED = False
+EMAIL = ""
+if AUTH_READY:
+    try:
+        LOGGED = bool(st.user.is_logged_in)
+        EMAIL = (getattr(st.user, "email", "") or "").strip().lower()
+    except Exception:
+        LOGGED = False
+    if LOGGED and not EMAIL:
+        LOGGED = False
+
+
 # ---------- Chatlar bilan ishlash ----------
 def new_chat():
     cid = uuid.uuid4().hex[:8]
@@ -178,6 +218,8 @@ if "show_all" not in st.session_state:
     st.session_state.show_all = False
 if "audio_n" not in st.session_state:
     st.session_state.audio_n = 0
+if "cloud_hash" not in st.session_state:
+    st.session_state.cloud_hash = {}
 
 
 def current():
@@ -220,7 +262,7 @@ STORAGE_KEY = "eafx_chats_v1"
 
 def load_from_browser():
     """Brauzerda saqlangan chatlarni bir marta o'qib, ro'yxatga qo'shadi."""
-    if not HAS_LS or st.session_state.get("ls_loaded"):
+    if not HAS_LS or LOGGED or st.session_state.get("ls_loaded"):
         return
     raw = streamlit_js_eval(
         js_expressions=f"localStorage.getItem('{STORAGE_KEY}') || ''",
@@ -238,7 +280,7 @@ def load_from_browser():
 
 def save_to_browser():
     """Chatlar o'zgargan bo'lsa, brauzerga yozib qo'yadi."""
-    if not HAS_LS or not st.session_state.get("ls_loaded"):
+    if not HAS_LS or LOGGED or not st.session_state.get("ls_loaded"):
         return
     data = export_json()
     h = hashlib.md5(data.encode("utf-8")).hexdigest()
@@ -251,7 +293,75 @@ def save_to_browser():
         st.session_state.last_saved = h
 
 
+# ---------- Bulutda saqlash (Supabase, Google hisobi bo'yicha) ----------
+def _hash(obj):
+    return hashlib.md5(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def chat_payload(c):
+    return [
+        {"role": m["role"], "content": m["content"] or "🎤 (ovozli xabar)", "ts": m.get("ts")}
+        for m in c["messages"]
+    ]
+
+
+def load_from_cloud():
+    """Kirgan foydalanuvchining chatlarini bulutdan bir marta yuklaydi."""
+    if not LOGGED or st.session_state.get("cloud_loaded"):
+        return
+    st.session_state.cloud_loaded = True
+    try:
+        rows = cloud.load(EMAIL)
+    except Exception as e:
+        st.session_state.cloud_error = f"{type(e).__name__}: {e}"
+        return
+    st.session_state.cloud_ok = True
+    st.session_state.cloud_error = ""
+    for row in rows:
+        msgs = [
+            {"role": m["role"], "content": m["content"], "files": [], "ts": m.get("ts")}
+            for m in (row.get("messages") or [])
+            if m.get("role") in ("user", "assistant") and m.get("content")
+        ]
+        if not msgs:
+            continue
+        cid = row["chat_id"]
+        title = row.get("title") or "Chat"
+        st.session_state.chats[cid] = {"title": title, "messages": msgs}
+        st.session_state.cloud_hash[cid] = _hash([title, chat_payload(st.session_state.chats[cid])])
+
+
+def sync_cloud():
+    """O'zgargan chatlarni bulutga yozadi, o'chirilganlarini o'chiradi."""
+    if not LOGGED or not st.session_state.get("cloud_ok"):
+        return
+    hashes = st.session_state.cloud_hash
+    try:
+        for cid, c in list(st.session_state.chats.items()):
+            if not c["messages"]:
+                continue
+            payload = chat_payload(c)
+            h = _hash([c["title"], payload])
+            if hashes.get(cid) != h:
+                cloud.save(EMAIL, cid, c["title"], payload)
+                hashes[cid] = h
+        for cid in list(hashes):
+            c = st.session_state.chats.get(cid)
+            if not c or not c["messages"]:
+                cloud.delete(EMAIL, cid)
+                del hashes[cid]
+        st.session_state.cloud_error = ""
+    except Exception as e:
+        st.session_state.cloud_error = f"{type(e).__name__}: {e}"
+
+
+def persist():
+    save_to_browser()
+    sync_cloud()
+
+
 load_from_browser()
+load_from_cloud()
 
 
 # ---------- Yon panel (Claude uslubida) ----------
@@ -320,6 +430,28 @@ with st.sidebar:
             st.session_state.show_all = not st.session_state.show_all
             st.rerun()
 
+    if AUTH_READY:
+        st.divider()
+        if LOGGED:
+            st.caption(f"👤 {EMAIL}")
+            if st.session_state.get("cloud_error"):
+                st.caption(f"⚠️ Bulutda xato: {st.session_state.cloud_error}")
+            else:
+                st.caption("☁️ Chatlar hisobingizda saqlanadi")
+            if st.button("🔄  Chatlarni yangilash", key="cloud_refresh", use_container_width=True):
+                st.session_state.chats = {}
+                st.session_state.cloud_hash = {}
+                st.session_state.cloud_loaded = False
+                st.session_state.cloud_ok = False
+                new_chat()
+                st.rerun()
+            if st.button("🚪  Chiqish", key="logout", use_container_width=True):
+                st.logout()
+        else:
+            if st.button("🔐  Google bilan kirish", key="login", use_container_width=True):
+                st.login()
+            st.caption("Kirsangiz, chatlaringiz barcha qurilmalarda bir xil bo'ladi.")
+
     st.divider()
     with st.expander("💾  Saqlash va yuklash"):
         if any(c["messages"] for c in st.session_state.chats.values()):
@@ -338,14 +470,21 @@ with st.sidebar:
                 st.rerun()
             except Exception:
                 st.error("Fayl noto'g'ri formatda.")
-        st.caption(
-            "Chatlar shu brauzeringizda saqlanadi (boshqa qurilmada ko'rinmaydi). "
-            "Rasm, fayl va ovozli xabarlar saqlanmaydi, faqat matn. "
-            "Zaxira uchun «Chatlarni saqlash» dan foydalaning."
-        )
+        if LOGGED:
+            st.caption(
+                "Chatlar Google hisobingiz bilan bulutda saqlanadi. "
+                "Rasm, fayl, ovozli xabar va musiqa saqlanmaydi, faqat matn."
+            )
+        else:
+            st.caption(
+                "Chatlar shu brauzeringizda saqlanadi (boshqa qurilmada ko'rinmaydi). "
+                "Rasm, fayl va ovozli xabarlar saqlanmaydi, faqat matn. "
+                "Zaxira uchun «Chatlarni saqlash» dan foydalaning."
+            )
         st.caption(
             f"Holat: kutubxona={HAS_LS} | o'qildi={st.session_state.get('ls_loaded', False)} "
-            f"| yozildi={bool(st.session_state.get('last_saved'))}"
+            f"| yozildi={bool(st.session_state.get('last_saved'))} "
+            f"| bulut={bool(st.session_state.get('cloud_ok'))}"
         )
 
 
@@ -570,7 +709,7 @@ else:
             message_actions(chat, i, f"{st.session_state.current}_{i}")
     read_input("chat_input")
     tools_row("tools_fixed")
-    save_to_browser()
+    persist()
 
     if st.session_state.awaiting == st.session_state.current and chat["messages"][-1]["role"] == "user":
         last = chat["messages"][-1]
@@ -602,4 +741,4 @@ else:
         chat["messages"].append({"role": "assistant", "content": answer})
         st.session_state.awaiting = None
 
-save_to_browser()
+persist()
