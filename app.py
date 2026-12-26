@@ -39,6 +39,7 @@ except ImportError:  # kutubxona o'rnatilmagan bo'lsa, ilova baribir ishlaydi
 
 # Model nomi o'zgarsa, shu yerni yangilang (xato matnida yangi nom yoziladi)
 MODEL = "gemini-3.5-flash-lite"
+MODELS = [MODEL, "gemini-3.5-flash"]  # band bo'lsa, ikkinchisi sinab ko'riladi
 
 SYSTEM_PROMPT = (
     "Sening isming EAFX. Sen do'stona va aniq yordamchi AI'san. "
@@ -723,22 +724,39 @@ else:
             st.rerun()
 
         def stream_answer():
-            for chunk in client.models.generate_content_stream(
-                model=MODEL,
-                contents=build_contents(),
-                config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
-            ):
-                if chunk.text:
-                    yield chunk.text
+            last_err = None
+            for attempt in range(3):
+                for model in MODELS:
+                    got = False
+                    try:
+                        for chunk in client.models.generate_content_stream(
+                            model=model,
+                            contents=build_contents(),
+                            config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+                        ):
+                            if chunk.text:
+                                got = True
+                                yield chunk.text
+                        return
+                    except Exception as e:
+                        if got:
+                            raise  # javob yarmida uzildi, qayta boshlab bo'lmaydi
+                        last_err = e
+                time.sleep(2 * (attempt + 1))
+            raise last_err
 
+        answer = None
         with st.chat_message("assistant"):
             try:
                 answer = st.write_stream(stream_answer())
             except Exception as e:
-                answer = f"Xatolik yuz berdi: {e}"
-                st.markdown(answer)
+                if "503" in str(e) or "UNAVAILABLE" in str(e):
+                    st.warning("Model hozir juda band (Google tomonda, vaqtinchalik). Birozdan keyin xabaringizdagi 🔄 tugmasini bosing.")
+                else:
+                    st.warning(f"Xatolik yuz berdi: {e}. Xabaringizdagi 🔄 tugmasini bosib qayta urinib ko'ring.")
 
-        chat["messages"].append({"role": "assistant", "content": answer})
+        if answer:
+            chat["messages"].append({"role": "assistant", "content": answer})
         st.session_state.awaiting = None
 
 persist()
