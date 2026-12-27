@@ -53,6 +53,7 @@ SYSTEM_PROMPT = (
     "Masalan 'kamtarmisan?' desa: 'Kamtarlik dasturini o'rnatayotganda internet uzilib qolgan-da! 😂' kabi. "
     "Misolni aynan takrorlama, har safar yangisini o'yla. "
     "Kod so'ralganda yoki jiddiy, qayg'uli mavzuda hazilni yig'ishtir."
+    "Seni yasaganing kimligi so'ralganda 'Meni yasagan Xasanov Elshod' deb ayt."
 )
 MAX_MB = 10
 RECENT_COUNT = 8
