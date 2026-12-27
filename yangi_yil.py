@@ -1,0 +1,242 @@
+import random
+from datetime import datetime, timedelta, timezone
+
+import streamlit as st
+import streamlit.components.v1 as components
+
+TZ = timezone(timedelta(hours=5))  # Toshkent vaqti
+
+
+def _now():
+    return datetime.now(TZ)
+
+
+def is_season():
+    """Yangi yil bezagi 1-dekabrdan 14-yanvargacha yoqiladi."""
+    n = _now()
+    return n.month == 12 or (n.month == 1 and n.day <= 14)
+
+
+def hero_title():
+    return "Qor yog'sin ❄️"
+
+
+def greeting():
+    n = _now()
+    if n.month == 1:
+        return f"Yangi {n.year}-yil muborak! 🎉"
+    left = datetime(n.year + 1, 1, 1, tzinfo=TZ) - n
+    if left.days >= 1:
+        return f"Yangi yilga {left.days} kun qoldi 🎄"
+    return f"Yangi yilga {left.seconds // 3600} soat qoldi 🎆"
+
+
+SNOW_CSS = """
+<style>
+.eafx-snow { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+.eafx-snow .f { position: absolute; top: -2rem; animation-name: eafx-fall; animation-timing-function: linear;
+                animation-iteration-count: infinite; }
+.eafx-snow .f i { display: block; font-style: normal; color: #8ab4f8; text-shadow: 0 0 5px rgba(120,160,255,.7);
+                  animation-name: eafx-sway; animation-timing-function: ease-in-out;
+                  animation-iteration-count: infinite; animation-direction: alternate; }
+@keyframes eafx-fall { to { transform: translateY(108vh); } }
+@keyframes eafx-sway { from { transform: translateX(-18px); } to { transform: translateX(18px); } }
+@media (prefers-reduced-motion: reduce) { .eafx-snow { display: none; } }
+</style>
+"""
+
+
+def snow_html(count=45):
+    rnd = random.Random(7)
+    flakes = []
+    for _ in range(count):
+        left = rnd.uniform(0, 100)
+        size = rnd.uniform(0.7, 1.5)
+        fall = rnd.uniform(10, 22)
+        sway = rnd.uniform(2.5, 5)
+        delay = -rnd.uniform(0, 22)
+        op = rnd.uniform(0.35, 0.9)
+        flakes.append(
+            f'<span class="f" style="left:{left:.1f}vw;animation-duration:{fall:.1f}s;'
+            f'animation-delay:{delay:.1f}s;opacity:{op:.2f}">'
+            f'<i style="font-size:{size:.2f}rem;animation-duration:{sway:.1f}s">❄</i></span>'
+        )
+    return SNOW_CSS + '<div class="eafx-snow">' + "".join(flakes) + "</div>"
+
+
+GAME_HTML = """
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #333; }
+  @media (prefers-color-scheme: dark) { body { color: #ddd; } }
+  #wrap { max-width: 420px; margin: 0 auto; }
+  #hud { display: flex; justify-content: space-between; font-size: 15px; margin: 4px 2px 8px; }
+  canvas { width: 100%; border-radius: 14px; display: block; touch-action: none; cursor: pointer;
+           background: linear-gradient(#0b1d3a, #1c3b6b 60%, #2b5c8f); }
+  #help { font-size: 12px; opacity: .7; margin-top: 8px; text-align: center; line-height: 1.5; }
+</style>
+<div id="wrap">
+  <div id="hud">
+    <span>🎁 Ball: <b id="sc">0</b></span>
+    <span>🏆 Rekord: <b id="bs">0</b></span>
+    <span id="lv">❤️❤️❤️</span>
+  </div>
+  <canvas id="c" width="420" height="560"></canvas>
+  <div id="help">Sichqoncha yoki barmoq bilan yuring, yoki ← → tugmalaridan foydalaning.<br>
+  🎁 = +1, ⭐ = +3, 🪨 dan qoching! (Avval o'yin oynasini bosing)</div>
+</div>
+<script>
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+let state = 'ready', score = 0, lives = 3, items = [], px = W / 2, spawnT = 0, best = 0, flash = 0;
+const KEYS = {};
+const snow = Array.from({ length: 40 }, () => ({
+  x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2, v: 15 + Math.random() * 25
+}));
+
+try { best = parseInt(localStorage.getItem('eafx_best') || '0', 10) || 0; } catch (e) {}
+document.getElementById('bs').textContent = best;
+
+function hud() {
+  document.getElementById('sc').textContent = score;
+  document.getElementById('bs').textContent = best;
+  document.getElementById('lv').textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
+}
+
+function start() {
+  score = 0; lives = 3; items = []; px = W / 2; spawnT = 0.4; flash = 0; state = 'play';
+  hud();
+}
+
+function end() {
+  state = 'over';
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('eafx_best', String(best)); } catch (e) {}
+  }
+  hud();
+}
+
+function posX(ev) {
+  const r = cv.getBoundingClientRect();
+  const cx = ev.touches && ev.touches.length ? ev.touches[0].clientX : ev.clientX;
+  return (cx - r.left) / r.width * W;
+}
+
+addEventListener('keydown', function (e) {
+  KEYS[e.key] = true;
+  if (e.key === ' ' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.preventDefault();
+  if ((e.key === ' ' || e.key === 'Enter') && state !== 'play') start();
+});
+addEventListener('keyup', function (e) { KEYS[e.key] = false; });
+cv.addEventListener('mousemove', function (e) { if (state === 'play') px = posX(e); });
+cv.addEventListener('click', function () { if (state !== 'play') start(); });
+cv.addEventListener('touchstart', function (e) {
+  if (state !== 'play') start(); else px = posX(e);
+  e.preventDefault();
+}, { passive: false });
+cv.addEventListener('touchmove', function (e) {
+  if (state === 'play') px = posX(e);
+  e.preventDefault();
+}, { passive: false });
+
+function spawn() {
+  const r = Math.random();
+  const coalP = Math.min(0.35, 0.15 + score * 0.004);
+  let type = 'gift', e = '🎁', pts = 1;
+  if (r < 0.1) { type = 'star'; e = '⭐'; pts = 3; }
+  else if (r < 0.1 + coalP) { type = 'coal'; e = '🪨'; pts = 0; }
+  items.push({ x: 30 + Math.random() * (W - 60), y: -30, v: 95 + Math.random() * 55 + score * 3, e: e, type: type, pts: pts });
+}
+
+function update(dt) {
+  for (const s of snow) {
+    s.y += s.v * dt;
+    if (s.y > H) { s.y = -5; s.x = Math.random() * W; }
+  }
+  if (flash > 0) flash -= 1;
+  if (state !== 'play') return;
+  const sp = 380;
+  if (KEYS['ArrowLeft'] || KEYS['a'] || KEYS['A']) px -= sp * dt;
+  if (KEYS['ArrowRight'] || KEYS['d'] || KEYS['D']) px += sp * dt;
+  px = Math.max(36, Math.min(W - 36, px));
+  spawnT -= dt;
+  if (spawnT <= 0) { spawn(); spawnT = Math.max(0.33, 0.9 - score * 0.01); }
+  const by = H - 62;
+  items = items.filter(function (it) {
+    it.y += it.v * dt;
+    if (it.y > by - 18 && it.y < by + 30 && Math.abs(it.x - px) < 40) {
+      if (it.type === 'coal') { lives -= 1; flash = 8; } else { score += it.pts; }
+      return false;
+    }
+    return it.y < H + 30;
+  });
+  hud();
+  if (lives <= 0) end();
+}
+
+function text(str, x, y, size, color) {
+  ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
+  ctx.fillStyle = color || '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(str, x, y);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  for (const s of snow) { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#e8f1ff';
+  ctx.fillRect(0, H - 28, W, 28);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '34px ' + EMOJI_FONT;
+  for (const it of items) ctx.fillText(it.e, it.x, it.y);
+  ctx.font = '46px ' + EMOJI_FONT;
+  ctx.fillText('🎅', px, H - 56);
+  if (flash > 0) { ctx.fillStyle = 'rgba(255,60,60,' + (flash / 20) + ')'; ctx.fillRect(0, 0, W, H); }
+  if (state !== 'play') {
+    ctx.fillStyle = 'rgba(5,15,40,0.62)';
+    ctx.fillRect(0, 0, W, H);
+    if (state === 'ready') {
+      text("🎄 Sovg'alarni tut!", W / 2, H / 2 - 40, 30);
+      text('Boshlash uchun bosing', W / 2, H / 2 + 5, 18, '#cfe3ff');
+    } else {
+      text("🎁 O'yin tugadi", W / 2, H / 2 - 50, 30);
+      text('Ball: ' + score + '   Rekord: ' + best, W / 2, H / 2 - 8, 20, '#ffe08a');
+      text('Qayta o\\'ynash uchun bosing', W / 2, H / 2 + 34, 18, '#cfe3ff');
+    }
+  }
+}
+
+let last = 0;
+function loop(ts) {
+  const dt = Math.min(0.033, (ts - last) / 1000 || 0);
+  last = ts;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+hud();
+requestAnimationFrame(loop);
+</script>
+"""
+
+
+def game_page(logo_b64):
+    st.markdown(
+        f"""
+        <div style="display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0 4px 0;">
+            <img src="data:image/svg+xml;base64,{logo_b64}" width="38" height="38">
+            <span style="font-family:Georgia,'Times New Roman',serif;font-size:2rem;font-weight:500;">Mini o'yin</span>
+        </div>
+        <p style="text-align:center;color:gray;margin-bottom:10px;">Sovg'alarni tutib, rekord o'rnating 🎅</p>
+        """,
+        unsafe_allow_html=True,
+    )
+    components.html(GAME_HTML, height=700)
+    if st.button("←  Chatga qaytish", key="game_back"):
+        st.session_state.view = "chat"
+        st.rerun()
