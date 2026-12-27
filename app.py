@@ -24,6 +24,13 @@ except Exception:  # rasm.py yoki music.py xato bo'lsa, ilova baribir ochiladi
 
 
 try:
+    import yangi_yil
+
+    HAS_NY = True
+except Exception:  # yangi_yil.py yo'q yoki xato bo'lsa, oddiy ko'rinishda ishlaydi
+    HAS_NY = False
+
+try:
     import cloud
 
     HAS_CLOUD = cloud.enabled()
@@ -52,9 +59,9 @@ SYSTEM_PROMPT = (
     "Javobni 2-3 ta kichik xatboshida yoz va oxirida qiziq savol ber. "
     "Masalan 'kamtarmisan?' desa: 'Kamtarlik dasturini o'rnatayotganda internet uzilib qolgan-da! 😂' kabi. "
     "Misolni aynan takrorlama, har safar yangisini o'yla. "
-    "Kod so'ralganda yoki jiddiy, qayg'uli mavzuda hazilni yig'ishtir."
-    "Seni yasaganing kimligi so'ralganda 'Meni yasagan Xasanov Elshod' deb ayt."
-    "Agar 'E=Elshod, A=Asif, F=T=Tagayev, X=Xasanov'desa seni yasagan to'g'ringdaligini bil."
+    "Kod so'ralganda yoki jiddiy, qayg'uli mavzuda hazilni yig'ishtir. "
+    "Seni yasaganing kimligi so'ralganda 'Meni yasagan Xasanov Elshod' deb ayt. "
+    "Agar foydalanuvchi 'E=Elshod, A=Asif, F=T=Tagayev, X=Xasanov' desa, seni yasagan to'g'ri aytilganini bil."
 )
 MAX_MB = 10
 RECENT_COUNT = 8
@@ -80,7 +87,7 @@ EMOJIS = [
     "🎵", "📌", "🧠", "🤖", "☕", "🍕", "🏆", "💬",
 ]
 
-st.set_page_config(page_title="EAFX", page_icon="✨")
+st.set_page_config(page_title="EAFX", page_icon="🎄" if HAS_NY and yangi_yil.is_season() else "✨")
 
 LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
@@ -223,6 +230,8 @@ if "audio_n" not in st.session_state:
     st.session_state.audio_n = 0
 if "cloud_hash" not in st.session_state:
     st.session_state.cloud_hash = {}
+if "view" not in st.session_state:
+    st.session_state.view = "chat"
 
 
 def current():
@@ -381,6 +390,7 @@ with st.sidebar:
     )
 
     if st.button("＋  Yangi chat", key="menu_new", use_container_width=True):
+        st.session_state.view = "chat"
         if current()["messages"]:
             new_chat()
         st.rerun()
@@ -388,6 +398,11 @@ with st.sidebar:
     if st.button("🔍  Qidirish", key="menu_search", use_container_width=True):
         st.session_state.show_search = not st.session_state.show_search
         st.rerun()
+
+    if HAS_NY:
+        if st.button("🎮  Mini o'yin", key="menu_game", use_container_width=True):
+            st.session_state.view = "game"
+            st.rerun()
 
     query = ""
     if st.session_state.show_search:
@@ -419,6 +434,7 @@ with st.sidebar:
             type="primary" if is_current else "secondary",
         ):
             st.session_state.current = cid
+            st.session_state.view = "chat"
             st.rerun()
         with col2.popover("⋯"):
             if st.button("🗑  O'chirish", key=f"del_{cid}", use_container_width=True):
@@ -454,6 +470,9 @@ with st.sidebar:
             if st.button("🔐  Google bilan kirish", key="login", use_container_width=True):
                 st.login()
             st.caption("Kirsangiz, chatlaringiz barcha qurilmalarda bir xil bo'ladi.")
+
+    if HAS_NY:
+        st.toggle("❄️  Qor yog'ishi", value=True, key="snow_on")
 
     st.divider()
     with st.expander("💾  Saqlash va yuklash"):
@@ -674,6 +693,21 @@ def tools_row(key):
 
 # ---------- Asosiy ekran ----------
 st.markdown(TOOLS_CSS, unsafe_allow_html=True)
+
+if HAS_NY and yangi_yil.is_season() and st.session_state.get("snow_on", True):
+    st.markdown(yangi_yil.snow_html(), unsafe_allow_html=True)
+
+if HAS_NY and st.session_state.view == "game":
+    yangi_yil.game_page(LOGO_B64)
+    st.stop()
+
+if HAS_NY and yangi_yil.is_season():
+    HERO_TITLE = yangi_yil.hero_title()
+    HERO_SUB = f"EAFX · {yangi_yil.greeting()}"
+else:
+    HERO_TITLE = "Nima yangiliklar?"
+    HERO_SUB = "EAFX · AI yordamchi"
+
 chat = current()
 
 if not chat["messages"]:
@@ -681,9 +715,9 @@ if not chat["messages"]:
         f"""
         <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin:12vh 0 4px 0;">
             <img src="data:image/svg+xml;base64,{LOGO_B64}" width="46" height="46">
-            <span style="font-family:Georgia,'Times New Roman',serif;font-size:2.4rem;font-weight:500;line-height:1.1;">Nima yangiliklar?</span>
+            <span style="font-family:Georgia,'Times New Roman',serif;font-size:2.4rem;font-weight:500;line-height:1.1;">{HERO_TITLE}</span>
         </div>
-        <p style="text-align:center;color:gray;margin-bottom:22px;">EAFX · AI yordamchi</p>
+        <p style="text-align:center;color:gray;margin-bottom:22px;">{HERO_SUB}</p>
         """,
         unsafe_allow_html=True,
     )
@@ -718,7 +752,7 @@ else:
         last = chat["messages"][-1]
 
         # Musiqa so'ralsa (fayl biriktirilmagan bo'lsa), chatning o'zida yaratiladi
-        if not last.get("files") and is_music_request(last["content"]):
+        if not last.get("files") and len(last["content"]) < 300 and is_music_request(last["content"]):
             with st.chat_message("assistant"), st.spinner("EAFX musiqa yaratmoqda..."):
                 reply = make_song_message(client, last["content"])
             chat["messages"].append(reply)
