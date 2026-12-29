@@ -696,6 +696,9 @@ st.markdown(TOOLS_CSS, unsafe_allow_html=True)
 
 if HAS_NY and yangi_yil.is_season() and st.session_state.get("snow_on", True):
     st.markdown(yangi_yil.snow_html(), unsafe_allow_html=True)
+    st.markdown(yangi_yil.input_snow_css(), unsafe_allow_html=True)
+   
+
 
 if HAS_NY and st.session_state.view == "game":
     yangi_yil.game_page(LOGO_B64)
