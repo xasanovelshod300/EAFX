@@ -64,6 +64,7 @@ def snow_html(count=45):
         )
     return SNOW_CSS + '<div class="eafx-snow">' + "".join(flakes) + "</div>"
 
+
 _CAP_TOP = (
     "M0 15Q6 7 13 12Q18 2 27 10Q33 6 40 13Q47 3 56 10Q62 5 70 13Q77 2 87 10"
     "Q93 6 100 13Q108 4 116 11Q122 6 130 13Q138 3 147 10Q153 5 160 15"
@@ -76,8 +77,89 @@ _CAP_SVG = (
 )
 
 
+PLAY_HTML = """
+<script>
+const w = window.parent, d = w.document;
+function cleanup() { d.querySelectorAll('.eafx-play').forEach(e => e.remove()); }
+cleanup();
+w.eafxSnow = w.eafxSnow || 0;
+
+function make(tag, css, text) {
+  const e = d.createElement(tag);
+  e.className = 'eafx-play';
+  e.style.cssText = 'position:fixed;z-index:999999;' + css;
+  if (text) e.textContent = text;
+  d.body.appendChild(e);
+  return e;
+}
+
+const box = make('div', 'right:12px;top:70px;background:#eef5ff;color:#234;border:1px solid #bcd3f5;border-radius:14px;padding:8px;font:14px sans-serif;text-align:center;');
+const label = d.createElement('div');
+box.appendChild(label);
+function button(text, action) {
+  const b = d.createElement('button');
+  b.textContent = text;
+  b.style.cssText = 'display:block;margin-top:6px;width:100%;border:none;border-radius:8px;padding:5px 8px;background:#fff;color:#234;cursor:pointer;';
+  b.onclick = action;
+  box.appendChild(b);
+  return b;
+}
+const throwBtn = button('🎯 Qor otish (3)', aim);
+const manBtn = button('⛄ Qorbobo (10)', snowman);
+function update() {
+  label.textContent = '❄️ Yig‘ilgan qor: ' + w.eafxSnow;
+  throwBtn.style.opacity = w.eafxSnow >= 3 ? 1 : 0.4;
+  manBtn.style.opacity = w.eafxSnow >= 10 ? 1 : 0.4;
+}
+
+function drop() {
+  const input = d.querySelector('[data-testid="stChatInput"]');
+  if (!input || d.querySelectorAll('.eafx-clump').length >= 8) return;
+  const r = input.getBoundingClientRect();
+  const x = r.left + 20 + Math.random() * (r.width - 60);
+  const c = make('div', 'width:22px;height:18px;border-radius:50%;background:#fff;box-shadow:0 0 8px #7fa8f0;cursor:pointer;touch-action:none;left:' + x + 'px;top:' + (r.top - 24) + 'px;');
+  c.classList.add('eafx-clump');
+  c.onpointerenter = c.onpointerdown = function () { c.remove(); w.eafxSnow += 1; update(); };
+}
+
+function aim() {
+  if (w.eafxSnow < 3) return;
+  const layer = make('div', 'inset:0;cursor:crosshair;');
+  layer.onpointerdown = function (ev) {
+    layer.remove();
+    w.eafxSnow -= 3;
+    update();
+    const ball = make('div', 'left:0;top:0;width:34px;height:34px;border-radius:50%;background:#fff;box-shadow:0 0 10px #7fa8f0;pointer-events:none;');
+    const x = ev.clientX, y = ev.clientY;
+    ball.animate([
+      { transform: 'translate(' + (w.innerWidth - 80) + 'px,90px) scale(1.4)' },
+      { transform: 'translate(' + (x - 17) + 'px,' + (y - 17) + 'px) scale(.8)' }
+    ], { duration: 450, easing: 'ease-in', fill: 'forwards' }).onfinish = function () {
+      ball.remove();
+      const hit = make('div', 'left:' + (x - 40) + 'px;top:' + (y - 40) + 'px;font-size:70px;pointer-events:none;', '💥');
+      setTimeout(() => hit.remove(), 700);
+    };
+  };
+}
+
+function snowman() {
+  if (w.eafxSnow < 10) return;
+  w.eafxSnow -= 10;
+  update();
+  const x = 10 + Math.random() * 75;
+  make('div', 'left:' + x + 'vw;bottom:110px;font-size:64px;pointer-events:none;', '⛄');
+}
+
+update();
+setInterval(drop, 1200);
+window.addEventListener('pagehide', cleanup);
+</script>
+"""
+
+
 def input_snow_css():
-    """Yozish oynasi ustiga qor uyumi (qor qalpoq) qo'yadi."""
+    """Yozish oynasi ustiga qor uyumi qo'yadi va qor yig'ish o'yinini yoqadi."""
+    components.html(PLAY_HTML, height=0)
     b64 = base64.b64encode(_CAP_SVG.encode()).decode()
     return f"""
 <style>
@@ -101,6 +183,8 @@ def input_snow_css():
 }}
 </style>
 """
+
+
 GAME_HTML = """
 <style>
   body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #333; }
