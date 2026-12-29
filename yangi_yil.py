@@ -1,3 +1,4 @@
+import base64
 import random
 from datetime import datetime, timedelta, timezone
 
@@ -63,7 +64,43 @@ def snow_html(count=45):
         )
     return SNOW_CSS + '<div class="eafx-snow">' + "".join(flakes) + "</div>"
 
+_CAP_TOP = (
+    "M0 15Q6 7 13 12Q18 2 27 10Q33 6 40 13Q47 3 56 10Q62 5 70 13Q77 2 87 10"
+    "Q93 6 100 13Q108 4 116 11Q122 6 130 13Q138 3 147 10Q153 5 160 15"
+)
+_CAP_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="22" viewBox="0 0 160 22">'
+    f'<path d="{_CAP_TOP}V22H0Z" fill="#ffffff"/>'
+    f'<path d="{_CAP_TOP}" fill="none" stroke="#bcd3f5" stroke-width="1.3" stroke-linecap="round"/>'
+    '</svg>'
+)
 
+
+def input_snow_css():
+    """Yozish oynasi ustiga qor uyumi (qor qalpoq) qo'yadi."""
+    b64 = base64.b64encode(_CAP_SVG.encode()).decode()
+    return f"""
+<style>
+[data-testid="stChatInput"] {{
+    position: relative;
+    box-shadow: 0 -2px 8px -2px rgba(130, 170, 240, 0.55);
+}}
+[data-testid="stChatInput"]::before {{
+    content: "";
+    position: absolute;
+    left: 22px;
+    right: 22px;
+    top: -21px;
+    height: 22px;
+    background: url("data:image/svg+xml;base64,{b64}") repeat-x left bottom / 160px 22px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 46px, #000 calc(100% - 46px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 46px, #000 calc(100% - 46px), transparent);
+    filter: drop-shadow(0 -1px 1px rgba(120, 160, 230, 0.35));
+    pointer-events: none;
+    z-index: 2;
+}}
+</style>
+"""
 GAME_HTML = """
 <style>
   body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #333; }
