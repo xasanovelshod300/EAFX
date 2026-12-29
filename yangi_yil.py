@@ -361,3 +361,133 @@ def game_page(logo_b64):
     if st.button("←  Chatga qaytish", key="game_back"):
         st.session_state.view = "chat"
         st.rerun()
+
+
+# ---------- Yangi qor o'yini: sudrab katta shar yasash ----------
+PLAY_HTML = """
+<script>
+const w = window.parent, d = w.document;
+function cleanup() { d.querySelectorAll('.eafx-play').forEach(e => e.remove()); }
+cleanup();
+w.eafxSnow = w.eafxSnow || 0;
+const WHITE = 'background:radial-gradient(circle at 35% 30%,#fff 55%,#dbe8ff);box-shadow:0 0 10px #7fa8f0;';
+
+function make(tag, css, text) {
+  const e = d.createElement(tag);
+  e.className = 'eafx-play';
+  e.style.cssText = 'position:fixed;z-index:999999;' + css;
+  if (text) e.textContent = text;
+  d.body.appendChild(e);
+  return e;
+}
+
+const box = make('div', 'right:12px;top:70px;background:#eef5ff;color:#234;border:1px solid #bcd3f5;border-radius:14px;padding:8px;font:14px sans-serif;text-align:center;');
+const label = d.createElement('div');
+box.appendChild(label);
+function button(text, action) {
+  const b = d.createElement('button');
+  b.textContent = text;
+  b.style.cssText = 'display:block;margin-top:6px;width:100%;border:none;border-radius:8px;padding:5px 8px;background:#fff;color:#234;cursor:pointer;';
+  b.onclick = action;
+  box.appendChild(b);
+}
+button('🎯 Qor otish (3)', aim);
+button('⛄ Qorbobo (10)', snowman);
+function update() { label.textContent = '❄️ Zaxira: ' + w.eafxSnow; }
+
+const size = n => Math.min(220, 24 + Math.sqrt(n - 1) * 24);
+function floor() {
+  const input = d.querySelector('[data-testid="stChatInput"]');
+  return input ? input.getBoundingClientRect().top : w.innerHeight - 10;
+}
+
+function grabbable(el, n) {
+  el.classList.add('eafx-snowpiece');
+  el.dataset.n = n;
+  el.style.cursor = 'grab';
+  el.style.touchAction = 'none';
+  el.onpointerdown = function (ev) {
+    ev.preventDefault();
+    el.remove();
+    drag(ev, n);
+  };
+}
+
+function drag(ev, n) {
+  const ball = make('div', 'border-radius:50%;pointer-events:none;' + WHITE);
+  let x = ev.clientX, y = ev.clientY;
+  function draw() {
+    const s = size(n);
+    ball.style.width = ball.style.height = s + 'px';
+    ball.style.left = (x - s / 2) + 'px';
+    ball.style.top = (y - s / 2) + 'px';
+  }
+  function move(e) {
+    e.preventDefault();
+    x = e.clientX; y = e.clientY;
+    d.querySelectorAll('.eafx-snowpiece').forEach(function (p) {
+      const r = p.getBoundingClientRect();
+      if (Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y) < (size(n) + r.width) / 2) {
+        n += Number(p.dataset.n);
+        p.remove();
+      }
+    });
+    draw();
+  }
+  function up() {
+    d.removeEventListener('pointermove', move);
+    d.removeEventListener('pointerup', up);
+    d.removeEventListener('pointercancel', up);
+    const b = box.getBoundingClientRect();
+    if (x > b.left && x < b.right && y > b.top && y < b.bottom) {
+      w.eafxSnow += n; ball.remove(); update(); return;
+    }
+    const s = size(n), end = floor() - s;
+    const fall = ball.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(' + (end - (y - s / 2)) + 'px)' }],
+      { duration: 450, easing: 'ease-in', fill: 'forwards' });
+    fall.onfinish = function () { ball.remove(); pile(x, n); };
+  }
+  d.addEventListener('pointermove', move);
+  d.addEventListener('pointerup', up);
+  d.addEventListener('pointercancel', up);
+  draw();
+}
+
+function pile(x, n) {
+  const s = size(n), width = s * 1.8, height = s * 0.55;
+  const p = make('div', 'width:' + width + 'px;height:' + height + 'px;left:' + (x - width / 2) + 'px;top:' + (floor() - height) + 'px;border-radius:50% 50% 8px 8px / 100% 100% 8px 8px;' + WHITE);
+  grabbable(p, n);
+  p.animate([{ transform: 'scale(.7,1.4)' }, { transform: 'scale(1,1)' }], { duration: 250 });
+}
+
+function drop() {
+  const input = d.querySelector('[data-testid="stChatInput"]');
+  if (!input || d.querySelectorAll('.eafx-clump').length >= 10) return;
+  const r = input.getBoundingClientRect();
+  const c = make('div', 'width:24px;height:20px;border-radius:50%;left:' + (r.left + 20 + Math.random() * (r.width - 60)) + 'px;top:' + (r.top - 22) + 'px;' + WHITE);
+  c.classList.add('eafx-clump');
+  grabbable(c, 1);
+}
+
+function aim() {
+  if (w.eafxSnow < 3) return;
+  const layer = make('div', 'inset:0;cursor:crosshair;');
+  layer.onpointerdown = function (ev) {
+    layer.remove();
+    w.eafxSnow -= 3; update();
+    const hit = make('div', 'left:' + (ev.clientX - 40) + 'px;top:' + (ev.clientY - 40) + 'px;font-size:70px;pointer-events:none;', '💥');
+    setTimeout(() => hit.remove(), 700);
+  };
+}
+
+function snowman() {
+  if (w.eafxSnow < 10) return;
+  w.eafxSnow -= 10; update();
+  make('div', 'left:' + (10 + Math.random() * 75) + 'vw;bottom:110px;font-size:64px;pointer-events:none;', '⛄');
+}
+
+update();
+setInterval(drop, 1200);
+window.addEventListener('pagehide', cleanup);
+</script>
+"""
