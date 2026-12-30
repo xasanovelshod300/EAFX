@@ -87,7 +87,11 @@ EMOJIS = [
     "🎵", "📌", "🧠", "🤖", "☕", "🍕", "🏆", "💬",
 ]
 
-st.set_page_config(page_title="EAFX", page_icon="🎄" if HAS_NY and yangi_yil.is_season() else "✨")
+st.set_page_config(
+    page_title="EAFX AI — Xasanov Elshod Xasanovich",
+    page_icon="🎄" if HAS_NY and yangi_yil.is_season() else "✨",
+)
+
 
 LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
@@ -378,8 +382,9 @@ load_from_cloud()
 
 # ---------- Yon panel (Claude uslubida) ----------
 with st.sidebar:
-    st.markdown(SIDEBAR_CSS, unsafe_allow_html=True)
-    st.markdown(
+    st.divider()
+    st.caption("© EAFX AI — Yaratuvchi: **Xasanov Elshod Xasanovich**")
+
         f"""
         <div style="display:flex;align-items:center;gap:10px;margin:4px 0 12px 6px;">
             <img src="data:image/svg+xml;base64,{LOGO_B64}" width="28" height="28">
@@ -705,11 +710,11 @@ if HAS_NY and st.session_state.view == "game":
     st.stop()
 
 if HAS_NY and yangi_yil.is_season():
-    HERO_TITLE = yangi_yil.hero_title()
-    HERO_SUB = f"EAFX · {yangi_yil.greeting()}"
+  HERO_TITLE = yangi_yil.hero_title()
+  HERO_SUB = f"EAFX · {yangi_yil.greeting()} | Yaratuvchi: Xasanov Elshod Xasanovich"
 else:
-    HERO_TITLE = "Nima yangiliklar?"
-    HERO_SUB = "EAFX · AI yordamchi"
+  HERO_TITLE = "Nima yangiliklar?"
+  HERO_SUB = "EAFX · AI yordamchi | Yaratuvchi: Xasanov Elshod Xasanovich"
 
 chat = current()
 
