@@ -91,6 +91,17 @@ st.set_page_config(
     page_title="EAFX AI — Xasanov Elshod Xasanovich",
     page_icon="🎄" if HAS_NY and yangi_yil.is_season() else "✨",
 )
+components.html(
+    """
+    <script>
+    const meta = window.parent.document.createElement('meta');
+    meta.name = "google-site-verification";
+    meta.content = "mgQsaET0E-SjWBBcgVo4fpyaRRqUvmropu3-aJUDejI";
+    window.parent.document.head.appendChild(meta);
+    </script>
+    """,
+    height=0,
+)
 
 
 LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
