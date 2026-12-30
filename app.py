@@ -382,9 +382,9 @@ load_from_cloud()
 
 # ---------- Yon panel (Claude uslubida) ----------
 with st.sidebar:
-    st.divider()
+    st.markdown(SIDEBAR_CSS, unsafe_allow_html=True)
     st.caption("© EAFX AI — Yaratuvchi: **Xasanov Elshod Xasanovich**")
-
+    st.markdown(
         f"""
         <div style="display:flex;align-items:center;gap:10px;margin:4px 0 12px 6px;">
             <img src="data:image/svg+xml;base64,{LOGO_B64}" width="28" height="28">
